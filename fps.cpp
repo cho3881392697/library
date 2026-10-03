@@ -1,0 +1,270 @@
+#include <bits/stdc++.h>
+#include <atcoder/convolution>
+#include <atcoder/modint>
+
+// 工事中
+
+namespace cho {
+template <class T,
+		  std::vector<T> (*conv)(const std::vector<T>&, const std::vector<T>&)>
+struct FormalPowerSeries : std::vector<T> {
+	using std::vector<T>::vector;
+	using P = FormalPowerSeries;
+
+	P pre(int deg) const {
+		return P(begin(*this), begin(*this) + std::min((int)this->size(), deg));
+	}
+
+	P rev(int deg = -1) const {
+		P ret(*this);
+		if (deg != -1) ret.resize(deg, T(0));
+		reverse(begin(ret), end(ret));
+		return ret;
+	}
+
+	void shrink() {
+		while (this->size() && this->back() == T(0)) this->pop_back();
+	}
+
+	P operator+(const P& r) const {
+		return P(*this) += r;
+	}
+
+	P operator+(const T& v) const {
+		return P(*this) += v;
+	}
+
+	P operator-(const P& r) const {
+		return P(*this) -= r;
+	}
+
+	P operator-(const T& v) const {
+		return P(*this) -= v;
+	}
+
+	P operator*(const P& r) const {
+		return P(*this) *= r;
+	}
+
+	P operator*(const T& v) const {
+		return P(*this) *= v;
+	}
+
+	P operator/(const P& r) const {
+		return P(*this) /= r;
+	}
+
+	P operator%(const P& r) const {
+		return P(*this) %= r;
+	}
+
+	P& operator+=(const P& r) {
+		if (r.size() > this->size()) this->resize(ssize(r));
+		for (int i = 0; i < ssize(r); i++) (*this)[i] += r[i];
+		return *this;
+	}
+
+	P& operator-=(const P& r) {
+		if (r.size() > this->size()) this->resize(ssize(r));
+		for (int i = 0; i < ssize(r); i++) (*this)[i] -= r[i];
+		return *this;
+	}
+
+	P& operator*=(const P& r) {
+		if (this->empty() || r.empty()) {
+			this->clear();
+			return *this;
+		}
+		auto ret = conv(*this, r);
+		return *this = {begin(ret), end(ret)};
+	}
+
+	P& operator/=(const P& r) {
+		if (this->size() < r.size()) {
+			this->clear();
+			return *this;
+		}
+		const int n = this->size() - r.size() + 1;
+		return *this = (rev().pre(n) * r.rev().inv(n)).pre(n).rev(n);
+	}
+
+	P& operator%=(const P& r) {
+		return *this -= *this / r * r;
+	}
+
+	std::pair<P, P> div_mod(const P& r) {
+		P q = *this / r;
+		return make_pair(q, *this - q * r);
+	}
+
+	P operator-() const {
+		P ret(this->size());
+		for (int i = 0; i < ssize(*this); i++) ret[i] = -(*this)[i];
+		return ret;
+	}
+
+	P& operator+=(const T& r) {
+		if (this->empty()) this->resize(1);
+		(*this)[0] += r;
+		return *this;
+	}
+
+	P& operator-=(const T& r) {
+		if (this->empty()) this->resize(1);
+		(*this)[0] -= r;
+		return *this;
+	}
+
+	P& operator*=(const T& v) {
+		for (int i = 0; i < ssize(*this); i++) (*this)[i] *= v;
+		return *this;
+	}
+
+	P dot(P r) const {
+		P ret(min(this->size(), r.size()));
+		for (int i = 0; i < ret.size(); i++) ret[i] = (*this)[i] * r[i];
+		return ret;
+	}
+
+	P operator>>(int sz) const {
+		if (ssize(*this) <= sz) return {};
+		P ret(*this);
+		ret.erase(ret.begin(), ret.begin() + sz);
+		return ret;
+	}
+
+	P operator<<(int sz) const {
+		P ret(*this);
+		ret.insert(ret.begin(), sz, T(0));
+		return ret;
+	}
+
+	T operator()(T x) const {
+		T r = 0, w = 1;
+		for (auto& v : *this) {
+			r += w * v;
+			w *= x;
+		}
+		return r;
+	}
+
+	P diff() const {
+		const int n = this->size();
+		P ret(std::max(0, n - 1));
+		for (int i = 1; i < n; i++) ret[i - 1] = (*this)[i] * T(i);
+		return ret;
+	}
+
+	P integral() const {
+		const int n = this->size();
+		P ret(n + 1);
+		ret[0] = T(0);
+		for (int i = 0; i < n; i++) ret[i + 1] = (*this)[i] / T(i + 1);
+		return ret;
+	}
+
+	// F(0) must not be 0
+	P inv(int deg = -1) const {
+		assert(((*this)[0]) != T(0));
+		const int n = this->size();
+		if (deg == -1) deg = n;
+		P ret({T(1) / (*this)[0]});
+		for (int i = 1; i < deg; i <<= 1) {
+			ret = (ret + ret - ret * ret * pre(i << 1)).pre(i << 1);
+		}
+		return ret.pre(deg);
+	}
+
+	// F(0) must be 1
+	P log(int deg = -1) const {
+		assert((*this)[0] == T(1));
+		const int n = this->size();
+		if (deg == -1) deg = n;
+		return (this->diff() * this->inv(deg)).pre(deg - 1).integral();
+	}
+
+	// F(0) must be 0
+	P exp(int deg = -1) const {
+		if (deg == -1) deg = this->size();
+		assert((*this)[0] == T(0));
+		const int n = this->size();
+		if (deg == -1) deg = n;
+		P ret({T(1)});
+		for (int i = 1; i < deg; i <<= 1) {
+			ret = (ret * (pre(i << 1) + T(1) - ret.log(i << 1))).pre(i << 1);
+		}
+		return ret.pre(deg);
+	}
+
+	P pow(long long k, int deg = -1) const {
+		const int n = this->size();
+		if (deg == -1) deg = n;
+		if (k == 0) {
+			P ret(deg, T(0));
+			ret[0] = T(1);
+			return ret;
+		}
+		for (int i = 0; i < n; i++) {
+			if (i * k > deg) return P(deg, T(0));
+			if ((*this)[i] != T(0)) {
+				T rev = T(1) / (*this)[i];
+				P ret = (((*this * rev) >> i).log() * k).exp() *
+						((*this)[i].pow(k));
+				ret = (ret << (i * k)).pre(deg);
+				if (ssize(ret) < deg) ret.resize(deg, T(0));
+				return ret;
+			}
+		}
+		return *this;
+	}
+
+	P mod_pow(long long k, P g) const {
+		P modinv = g.rev().inv();
+		auto get_div = [&](P base) {
+			if (base.size() < g.size()) {
+				base.clear();
+				return base;
+			}
+			const int n = base.size() - g.size() + 1;
+			return (base.rev().pre(n) * modinv.pre(n)).pre(n).rev(n);
+		};
+		P x(*this), ret{1};
+		while (k > 0) {
+			if (k & 1) {
+				ret *= x;
+				ret -= get_div(ret) * g;
+				ret.shrink();
+			}
+			x *= x;
+			x -= get_div(x) * g;
+			x.shrink();
+			k >>= 1;
+		}
+		return ret;
+	}
+
+	P taylor_shift(T c) const {
+		const int n = this->size();
+		std::vector<T> fact(n), rfact(n);
+		fact[0] = rfact[0] = T(1);
+		for (int i = 1; i < n; i++) fact[i] = fact[i - 1] * T(i);
+		rfact[n - 1] = T(1) / fact[n - 1];
+		for (int i = n - 1; i > 1; i--) rfact[i - 1] = rfact[i] * T(i);
+		P p(*this);
+		for (int i = 0; i < n; i++) p[i] *= fact[i];
+		p = p.rev();
+		P bs(n, T(1));
+		for (int i = 1; i < n; i++)
+			bs[i] = bs[i - 1] * c * rfact[i] * fact[i - 1];
+		p = (p * bs).pre(n);
+		p = p.rev();
+		for (int i = 0; i < n; i++) p[i] *= rfact[i];
+		return p;
+	}
+};
+template <typename T>
+using FPS = FormalPowerSeries<T, atcoder::convolution<T>>;
+}  // namespace cho
+
+using mint = atcoder::modint998244353;
+using FPS = cho::FPS<mint>;
