@@ -1,5 +1,6 @@
 #include <bits/stdc++.h>
 
+// 存在意義が謎なので削除予定
 namespace cho {
 template <typename S = long long, int K = 1> struct cumulative_sum {
 	static_assert(K >= 1, "K must be >= 1");

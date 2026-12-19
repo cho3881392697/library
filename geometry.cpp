@@ -46,6 +46,15 @@ template <class T> struct Point {
 	double angle() const {
 		return atan2(y, x);
 	}
+	static bool arg_cmp(P a, P b) {
+		auto zone = [](P p) {
+			if (p.y < 0) return -1;
+			if (p.y == 0 && p.x >= 0) return 0;
+			return 1;
+		};
+		int x = zone(a), y = zone(b);
+		return x != y ? x < y : a.cross(b) > 0;
+	}
 	friend std::ostream& operator<<(std::ostream& os, const Point<T>& p) {
 		return os << '(' << p.x << ',' << p.y << ')';
 	}
@@ -64,23 +73,75 @@ template <class P> std::vector<P> polygon_clipright(const std::vector<P>& v,
 	}
 	return res;
 }
-template <class T> T polygon_area2(const std::vector<Point<T>>& v) {
+template <class T, class P> T polygon_area2(const std::vector<P>& v) {
 	if (v.size() <= 1) return 0;
-	T a = v.back().cross(v[0]);
-	for (int i = 0; i < (int)v.size() - 1; i++) a += v[i].cross(v[i + 1]);
+	auto cross_type = [](const P& a, const P& b) {
+		return T(a.x) * b.y - T(a.y) * b.x;
+	};
+	T a = cross_type(v.back(), v[0]);
+	for (int i = 0; i < (int)v.size() - 1; i++) a += cross_type(v[i], v[i + 1]);
 	return a;
 }
 template <class T> T count_segment(const Point<T>& s, const Point<T>& e) {
 	return std::gcd(s.x - e.x, s.y - e.y) + 1;
 }
-template <class T> T count_grid_points(const std::vector<Point<T>>& v) {
+template <class T, class P> T count_grid_points(const std::vector<P>& v) {
 	if (v.size() <= 1) return v.size();
-	auto res = polygon_area2(v) + 2;
+	auto res = polygon_area2<T>(v) + 2;
 	res += count_segment(v.back(), v[0]) - 1;
 	for (int i = 0; i < (int)v.size() - 1; i++) {
 		res += count_segment(v[i], v[i + 1]) - 1;
 	}
 	return res / 2;
+}
+
+// is_in(p): p が領域内にあるか
+// nx_in(p, d): p + k*d が領域内となる最小の非負整数 k（存在しなければ -1）
+// nx_out(p, d): p + k*d が領域内となる最大の非負整数 k
+// nx_in は p が領域外、nx_out は p が領域内であることを前提とする
+// s: 左端, t: 右端
+template <class P, class F, class G, class H>
+std::vector<P> lattice_chain(P s, P t, bool upper, F is_in, G nx_in, H nx_out) {
+	assert(s.x <= t.x && is_in(s) && is_in(t));
+	P e(0, upper ? 1 : -1);
+	s = s + e * nx_out(s, e);
+	t = t + e * nx_out(t, e);
+	std::vector<P> h{s};
+	std::vector<std::pair<P, P>> st{{e * (-1), e}};
+	while (s != t) {
+		while (!is_in(s + st.back().first)) st.pop_back();
+		auto [u, v] = st.back();
+		if (u.x + v.x == 0) {
+			P m(1, 0);
+			if (is_in(s + m)) u = m;
+			else v = m;
+			st.emplace_back(u, v);
+		}
+		while (1) {
+			if (is_in(s + u + v)) {
+				u = u + v * nx_out(s + u, v);
+				v = u + v;
+			} else {
+				auto k = nx_in(s + v, u);
+				if (k == -1) break;
+				v = v + u * (k - 1);
+				u = u + v;
+			}
+			st.emplace_back(u, v);
+		}
+		s = s + u * nx_out(s, u);
+		h.push_back(s);
+	}
+	return h;
+}
+template <class P, class F, class G, class H>
+std::vector<P> lattice_convex_hull(P s, P t, F is_in, G nx_in, H nx_out) {
+	auto d = lattice_chain(s, t, false, is_in, nx_in, nx_out);
+	auto u = lattice_chain(s, t, true, is_in, nx_in, nx_out);
+	if (d.back() == u.back()) u.pop_back();
+	d.insert(d.end(), u.rbegin(), u.rend());
+	if (d.size() > 1 && d.front() == d.back()) d.pop_back();
+	return d;
 }
 
 template <class P> std::vector<P> convex_hull(std::vector<P> v) {

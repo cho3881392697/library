@@ -7,14 +7,12 @@ struct bit_vector {
 	std::vector<uint64_t> block;
 	std::vector<int> count;
 	bit_vector() {};
-	bit_vector(const int num)
-		: zeros(num), block((num >> 6) + 1, 0), count((num >> 6) + 1, 0) {};
+	bit_vector(int n)
+		: zeros(n), block((n >> 6) + 1, 0), count((n >> 6) + 1, 0) {};
 	void set(const int i) {
-		assert((i >> 6) < (int)block.size());
 		block[i >> 6] |= (1ULL << (i & 63));
 	}
 	bool operator[](int i) const {
-		assert((i >> 6) < (int)block.size());
 		return (block[i >> 6] >> (i & 63)) & 1;
 	}
 	void build() {
@@ -23,13 +21,9 @@ struct bit_vector {
 		}
 		zeros -= count.back() + std::popcount(block.back());
 	}
-	int rank1(const int i) const {
-		assert((i >> 6) < (int)block.size());
-		return count[i >> 6] +
-			   std::popcount(block[i >> 6] & ((1ULL << (i & 63)) - 1ULL));
-	}
-	int rank0(const int i) const {
-		return i - rank1(i);
+	int rank0(int i) const {
+		return i - (count[i >> 6] +
+					std::popcount(block[i >> 6] & ((1ULL << (i & 63)) - 1)));
 	}
 	int rank0() const {
 		return zeros;
@@ -41,23 +35,18 @@ struct wavelet_matrix {
 	int n;
 	std::array<bit_vector, MAXLOG> bit;
 	wavelet_matrix() {};
-	wavelet_matrix(const std::vector<T>& v) : n(v.size()) {
+	wavelet_matrix(std::vector<T> v) : n(v.size()) {
 		bit.fill(bit_vector(n));
-		std::vector<int> left(n), right(n), ord(n);
-		std::iota(ord.begin(), ord.end(), 0);
-		for (int level = MAXLOG - 1; level >= 0; level--) {
-			int idx0 = 0, idx1 = 0;
+		std::vector<T> nx(n);
+		for (int lv = MAXLOG - 1; lv >= 0; lv--) {
+			int l = 0, r = n;
 			for (int i = 0; i < n; i++) {
-				if ((v[ord[i]] >> level) & 1) {
-					bit[level].set(i);
-					right[idx1++] = ord[i];
-				} else {
-					left[idx0++] = ord[i];
-				}
+				if ((v[i] >> lv) & 1) bit[lv].set(i), nx[--r] = v[i];
+				else nx[l++] = v[i];
 			}
-			bit[level].build();
-			swap(ord, left);
-			for (int i = 0; i < idx1; i++) ord[idx0 + i] = right[i];
+			bit[lv].build();
+			reverse(nx.begin() + l, nx.end());
+			swap(v, nx);
 		}
 	}
 	static constexpr int ln() {
@@ -67,15 +56,13 @@ struct wavelet_matrix {
 		assert(0 <= l && l <= r && r <= n);
 		assert(0 <= k && k < r - l);
 		T res = 0;
-		for (int level = MAXLOG - 1; level >= 0; level--) {
-			int l0 = bit[level].rank0(l), r0 = bit[level].rank0(r);
-			if (r0 - l0 <= k) {
-				l += bit[level].rank0() - l0;
-				r += bit[level].rank0() - r0;
-				k -= r0 - l0;
-				res |= T(1) << level;
+		for (int lv = MAXLOG - 1; lv >= 0; lv--) {
+			int a = bit[lv].rank0(l), b = bit[lv].rank0(r);
+			if (b - a <= k) {
+				l += bit[lv].rank0() - a, r += bit[lv].rank0() - b;
+				k -= b - a, res |= T(1) << lv;
 			} else {
-				l = l0, r = r0;
+				l = a, r = b;
 			}
 		}
 		return res;
@@ -84,17 +71,16 @@ struct wavelet_matrix {
 		return k_th_smallest(l, r, r - l - k - 1);
 	}
 	int freq_count(int l, int r, const T& upper) const {
-		assert(0 <= l && l <= r && r <= n);
-		assert(T(0) <= upper && upper < T(1) << MAXLOG);
+		assert(0 <= l && l <= r && r <= n && T(0) <= upper);
+		if ((upper >> (MAXLOG - 1)) > 1) return r - l;
 		int ret = 0;
-		for (int level = MAXLOG - 1; level >= 0; level--) {
-			int l0 = bit[level].rank0(l), r0 = bit[level].rank0(r);
-			if (((upper >> level) & 1)) {
-				ret += r0 - l0;
-				l += bit[level].rank0() - l0;
-				r += bit[level].rank0() - r0;
+		for (int lv = MAXLOG - 1; lv >= 0 && l < r; lv--) {
+			int a = bit[lv].rank0(l), b = bit[lv].rank0(r);
+			if ((upper >> lv) & 1) {
+				l += bit[lv].rank0() - a, r += bit[lv].rank0() - b;
+				ret += b - a;
 			} else {
-				l = l0, r = r0;
+				l = a, r = b;
 			}
 		}
 		return ret;
@@ -114,182 +100,106 @@ struct wm_segtree : public wavelet_matrix<T, MAXLOG> {
 
 	wm_segtree() {};
 	wm_segtree(const std::vector<T>& v) : wm(v) {
-		seg.fill(segtree(std::vector<S>(n, e())));
+		seg.fill(segtree(n));
 	}
-	wm_segtree(const std::vector<T>& v, const std::vector<S>& val) {
-		assert(val.size() == v.size());
-		n = v.size();
-		bit.fill(bit_vector(n));
-		std::vector<int> left(n), right(n), ord(n);
-		std::iota(ord.begin(), ord.end(), 0);
-		for (int level = MAXLOG - 1; level >= 0; level--) {
-			int idx0 = 0, idx1 = 0;
-			for (int i = 0; i < n; i++) {
-				if ((v[ord[i]] >> level) & 1) {
-					bit[level].set(i);
-					right[idx1++] = ord[i];
-				} else {
-					left[idx0++] = ord[i];
-				}
-			}
-			bit[level].build();
-			swap(ord, left);
-			for (int i = 0; i < idx1; i++) ord[idx0 + i] = right[i];
-			std::vector<S> tmp(n, e());
-			for (int i = 0; i < n; i++) tmp[i] = val[ord[i]];
-			seg[level] = segtree(tmp);
+	wm_segtree(const std::vector<T>& v, const std::vector<S>& val) : wm(v) {
+		set_vector(val);
+	}
+	void set_vector(std::vector<S> v) {
+		assert((int)v.size() == n);
+		std::vector<S> nx(n, e());
+		for (int lv = MAXLOG - 1; lv >= 0; lv--) {
+			std::array<int, 2> p = {0, bit[lv].rank0()};
+			for (int i = 0; i < n; i++) nx[p[bit[lv][i]]++] = v[i];
+			swap(v, nx);
+			seg[lv] = segtree(v);
 		}
 	}
 	void set(int i, S x) {
 		assert(0 <= i && i < n);
-		for (int level = MAXLOG - 1; level >= 0; level--) {
-			if (bit[level][i]) i += bit[level].rank0() - bit[level].rank0(i);
-			else i = bit[level].rank0(i);
-			seg[level].set(i, x);
+		for (int lv = MAXLOG - 1; lv >= 0; lv--) {
+			if (bit[lv][i]) i += bit[lv].rank0() - bit[lv].rank0(i);
+			else i = bit[lv].rank0(i);
+			seg[lv].set(i, x);
 		}
 	}
-	void add(int i, S x) {
-		assert(0 <= i && i < n);
-		for (int level = MAXLOG - 1; level >= 0; level--) {
-			if (bit[level][i]) i += bit[level].rank0() - bit[level].rank0(i);
-			else i = bit[level].rank0(i);
-			seg[level].add(i, x);
-		}
-	}
-	void set_vector(const std::vector<S>& val) {
-		assert((int)val.size() == n);
-		std::array<std::vector<S>, MAXLOG> res;
-		res.fill(std::vector<S>(n, e()));
-		for (int i = 0; i < n; i++) {
-			int nw = i;
-			for (int lv = MAXLOG - 1; lv >= 0; lv--) {
-				if (bit[lv][nw]) nw += bit[lv].rank0() - bit[lv].rank0(nw);
-				else nw = bit[lv].rank0(nw);
-				res[lv][nw] = val[i];
+	template <bool REV> S k_sum(int l, int r, int k) const {
+		assert(0 <= l && l <= r && r <= n && 0 <= k && k <= r - l);
+		S res = e();
+		for (int lv = MAXLOG - 1; lv >= 0 && k; lv--) {
+			int a = bit[lv].rank0(l), b = bit[lv].rank0(r);
+			if constexpr (REV) {
+				a = l + bit[lv].rank0() - a;
+				b = r + bit[lv].rank0() - b;
 			}
+			if (b - a <= k) {
+				if (a < b) res = op(res, seg[lv].prod(a, b));
+				k -= b - a;
+				l += bit[lv].rank0() - a, r += bit[lv].rank0() - b;
+			} else l = a, r = b;
 		}
-		for (int lv = 0; lv < MAXLOG; lv++) seg[lv] = segtree(res[lv]);
+		if (k) {
+			if constexpr (REV) res = op(res, seg[0].prod(r - k, r));
+			else res = op(res, seg[0].prod(l, l + k));
+		}
+		return res;
 	}
 	S bottom_k_sum(int l, int r, int k) const {
-		assert(0 <= l && l <= r && r <= n);
-		assert(0 <= k && k <= r - l);
-		if (l == r || k == 0) return e();
-		S res = e();
-		for (int level = MAXLOG - 1; level >= 0; level--) {
-			int l0 = bit[level].rank0(l), r0 = bit[level].rank0(r);
-			if (r0 - l0 <= k) {
-				if (l0 < r0) res = op(res, seg[level].prod(l0, r0));
-				k -= r0 - l0;
-				l += bit[level].rank0() - l0;
-				r += bit[level].rank0() - r0;
-			} else {
-				l = l0, r = r0;
-			}
-		}
-		if (k > 0 && l < r) {
-			// check
-			res = op(res, seg[0].prod(l, l + k));
-		}
-		return res;
+		return k_sum<false>(l, r, k);
 	}
 	S top_k_sum(int l, int r, int k) const {
-		assert(0 <= l && l <= r && r <= n);
-		assert(0 <= k && k <= r - l);
-		if (l == r || k == 0) return e();
-		S res = e();
-		for (int level = MAXLOG - 1; level >= 0; level--) {
-			int l0 = bit[level].rank0(l), r0 = bit[level].rank0(r);
-			int l1 = l + bit[level].rank0() - l0;
-			int r1 = r + bit[level].rank0() - r0;
-			if (r1 - l1 <= k) {
-				if (l1 < r1) res = op(res, seg[level].prod(l1, r1));
-				k -= r1 - l1;
-				l = l0, r = r0;
-			} else {
-				l = l1, r = r1;
-			}
-		}
-		if (k > 0 && l < r) {
-			// check
-			res = op(res, seg[0].prod(r - k, r));
-		}
-		return res;
+		return k_sum<true>(l, r, k);
 	}
-	template <class F> std::pair<int, S> max_bottom(int l, int r, F f) {
+	template <bool REV, class F>
+	std::pair<int, S> max_sum(int l, int r, F f) const {
 		assert(0 <= l && l <= r && r <= n);
 		assert(f(e()));
-		if (l == r) return {0, e()};
 		int sz = 0;
 		S res = e();
-		for (int level = MAXLOG - 1; level >= 0; level--) {
-			int l0 = bit[level].rank0(l), r0 = bit[level].rank0(r);
-			if (f(op(res, seg[level].prod(l0, r0)))) {
-				sz += r0 - l0;
-				res = op(res, seg[level].prod(l0, r0));
-				l += bit[level].rank0() - l0;
-				r += bit[level].rank0() - r0;
-			} else {
-				l = l0, r = r0;
+		for (int lv = MAXLOG - 1; lv >= 0 && l < r; lv--) {
+			int a = bit[lv].rank0(l), b = bit[lv].rank0(r);
+			if constexpr (REV) {
+				a = l + (bit[lv].rank0() - a);
+				b = r + (bit[lv].rank0() - b);
 			}
+			S nx = op(res, seg[lv].prod(a, b));
+			if (f(nx)) {
+				sz += b - a, res = nx;
+				l += bit[lv].rank0() - a, r += bit[lv].rank0() - b;
+			} else l = a, r = b;
 		}
 		if (l < r) {
-			// check
 			auto g = [&](S x) {
 				return f(op(res, x));
 			};
-			int lr = std::min(r, seg[0].max_right(l, g));
-			sz += lr - l;
-			res = op(res, seg[0].prod(l, lr));
+			if constexpr (REV) l = std::max(l, seg[0].min_left(r, g));
+			else r = std::min(r, seg[0].max_right(l, g));
+			sz += r - l, res = op(res, seg[0].prod(l, r));
 		}
 		return {sz, res};
 	}
-	template <class F> std::pair<int, S> min_top(int l, int r, F f) {
-		assert(0 <= l && l <= r && r <= n);
-		assert(f(e()));
-		if (l == r) return {0, e()};
-		int sz = 0;
-		S res = e();
-		for (int level = MAXLOG - 1; level >= 0; level--) {
-			int l0 = bit[level].rank0(l), r0 = bit[level].rank0(r);
-			int l1 = l + bit[level].rank0() - l0;
-			int r1 = r + bit[level].rank0() - r0;
-			if (f(op(res, seg[level].prod(l1, r1)))) {
-				sz += r1 - l1;
-				res = op(res, seg[level].prod(l1, r1));
-				l = l0, r = r0;
-			} else {
-				l = l1, r = r1;
-			}
-		}
-		if (l < r) {
-			// check
-			auto g = [&](S x) {
-				return f(op(res, x));
-			};
-			int lr = std::max(r, seg[0].min_left(r, g));
-			sz += r - lr;
-			res = op(res, seg[0].prod(lr, r));
-		}
-		return {sz, res};
+	template <class F> std::pair<int, S> max_bottom(int l, int r, F f) const {
+		return max_sum<false>(l, r, f);
+	}
+	template <class F> std::pair<int, S> min_top(int l, int r, F f) const {
+		return max_sum<true>(l, r, f);
 	}
 	S rectangle_sum(int i0, int i1, const T& j0, const T& j1) const {
 		assert(0 <= i0 && i0 <= i1 && i1 <= n);
 		assert(T(0) <= j0 && j0 <= j1 && j1 <= T(1) << MAXLOG);
 		if (i0 == i1 || j0 == j1) return e();
 		S res = e();
-		auto dfs = [&](auto self, int t, int l, int r, T mn, T mx) -> void {
-			if (r <= l || mx <= j0 || j1 <= mn) return;
-			if (j0 <= mn && mx <= j1 && t < MAXLOG) {
+		auto dfs = [&](auto self, int t, int l, int r, T d, T u) -> void {
+			if (r <= l || u <= j0 || j1 <= d) return;
+			if (j0 <= d && u <= j1 && t < MAXLOG) {
 				res = op(res, seg[t].prod(l, r));
 				return;
 			}
-			assert(t > 0);
 			t--;
-			int z0 = bit[t].rank0(l), z1 = bit[t].rank0(r);
-			T md = mn + (T(1) << t);
-			self(self, t, z0, z1, mn, md);
-			self(self, t, bit[t].rank0() + l - z0, bit[t].rank0() + r - z1, md,
-				 mx);
+			int a = bit[t].rank0(l), b = bit[t].rank0(r);
+			T m = d + (T(1) << t);
+			self(self, t, a, b, d, m);
+			self(self, t, bit[t].rank0() + l - a, bit[t].rank0() + r - b, m, u);
 		};
 		dfs(dfs, MAXLOG, i0, i1, 0, T(1) << MAXLOG);
 		return res;

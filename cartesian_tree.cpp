@@ -15,8 +15,8 @@ struct cartesian_tree {
 		  par(n, -1),
 		  root(-1) {
 		auto comp = [&](int i, int j) -> bool {
-			if (ROOT_IS_MAX) return v[i] <= v[j];
-			return v[i] >= v[j];
+			if constexpr (ROOT_IS_MAX) return !(v[j] < v[i]);
+			else return !(v[i] < v[j]);
 		};
 		std::vector<int> st;
 		st.reserve(n);
@@ -26,11 +26,10 @@ struct cartesian_tree {
 			while (!st.empty() && comp(st.back(), i)) {
 				last = st.back();
 				order.push_back(last);
-				clr[i][0] = last;
 				range[last][1] = i;
 				st.pop_back();
 			}
-			if (last != -1) par[last] = i;
+			if (last != -1) par[last] = i, clr[i][0] = last;
 			if (st.empty()) root = i;
 			else par[i] = st.back(), clr[par[i]][1] = i;
 			range[i][0] = (st.empty() ? 0 : st.back() + 1);

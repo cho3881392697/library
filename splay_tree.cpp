@@ -3,47 +3,58 @@
 namespace cho {
 template <class S,
 		  auto op,
-		  class F,
-		  auto mapping,
-		  auto composition,
-		  auto id,
-		  auto flip>
+		  class F = std::nullptr_t,
+		  auto mapping = nullptr,
+		  auto composition = nullptr,
+		  auto id = nullptr,
+		  auto flip = nullptr>
 struct splay_node {
+	static constexpr bool has_lazy = !std::is_same_v<F, std::nullptr_t>;
+	static constexpr bool has_flip =
+		!std::is_same_v<decltype(flip), std::nullptr_t>;
 	splay_node *l, *r, *p;
 	S val, prod;
-	F lazy;
+	[[no_unique_address]]
+	std::conditional_t<has_lazy, F, std::monostate> lazy;
+	[[no_unique_address]]
+	std::conditional_t<has_flip, bool, std::monostate> rev{};
 	int size;
-	bool rev;
 	splay_node(const S& x = {}) {
 		l = r = p = nullptr;
 		val = prod = x;
-		lazy = id();
+		if constexpr (has_lazy) lazy = id();
 		size = 1;
-		rev = 0;
 	};
 	bool is_root() const {
-		return ((!p) || (p->l != this && p->r != this));
+		return !p || (p->l != this && p->r != this);
 	}
-	void all_apply(F f) {
-		val = mapping(f, val);
-		prod = mapping(f, prod);
+	void all_apply(F f)
+		requires(has_lazy)
+	{
+		val = mapping(f, val), prod = mapping(f, prod);
 		if (size > 1) lazy = composition(f, lazy);
 	}
-	void toggle() {
+	void toggle()
+		requires(has_flip)
+	{
 		rev ^= 1;
 		std::swap(l, r);
 		flip(prod);
 	}
 	void push() {
-		if (lazy != id()) {
-			if (l) l->all_apply(lazy);
-			if (r) r->all_apply(lazy);
-			lazy = id();
+		if constexpr (has_lazy) {
+			if (lazy != id()) {
+				if (l) l->all_apply(lazy);
+				if (r) r->all_apply(lazy);
+				lazy = id();
+			}
 		}
-		if (rev) {
-			if (l) l->toggle();
-			if (r) r->toggle();
-			rev = 0;
+		if constexpr (has_flip) {
+			if (rev) {
+				if (l) l->toggle();
+				if (r) r->toggle();
+				rev = 0;
+			}
 		}
 	}
 	void update() {
@@ -66,22 +77,20 @@ struct splay_node {
 			if ((x->r = l)) l->p = x;
 			l = x;
 		}
-		p = x->p;
-		x->p = this;
+		p = x->p, x->p = this;
 		x->update();
 		if (p && p->l == x) p->l = this;
 		if (p && p->r == x) p->r = this;
 	}
 	void splay() {
 		while (!is_root()) {
-			if (p->is_root()) {
-				p->push(), push();
-				rotate();
-			} else {
+			if (p->is_root()) p->push(), push();
+			else {
 				p->p->push(), p->push(), push();
-				if (pos() == p->pos()) p->rotate(), rotate();
-				else rotate(), rotate();
+				if (pos() == p->pos()) p->rotate();
+				else rotate();
 			}
+			rotate();
 		}
 		push();
 	}

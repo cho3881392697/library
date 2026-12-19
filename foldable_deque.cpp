@@ -2,8 +2,6 @@
 
 namespace cho {
 template <class S, auto op> struct foldable_deque {
-	static_assert(std::is_convertible_v<decltype(op), std::function<S(S, S)>>,
-				  "op must work as S(S, S)");
 	std::vector<S> l, r, sl, sr;
 	void push_back(S x) {
 		r.push_back(x);

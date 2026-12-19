@@ -62,13 +62,13 @@ struct hash_2611 {
 	static hs gen_base() {
 		std::mt19937_64 mt(
 			std::chrono::steady_clock::now().time_since_epoch().count());
-		return hs(mt() % (mod - 1) + 1);
+		return hs(mt() % (mod - 3) + 2);
 	}
 };
 };	// namespace cho
 
 namespace cho {
-template <class Vec, class hash = hash_2611>
+template <class hash = hash_2611>
 struct rolling_hash {
 	inline static hash base = hash::gen_base();
 	inline static std::vector<hash> pw{hash(1)};
@@ -82,7 +82,7 @@ struct rolling_hash {
 	int n;
 	std::vector<hash> hs;
 	rolling_hash() {};
-	rolling_hash(const Vec& s) : n(s.size()), hs(n + 1) {
+	template <class V> rolling_hash(const V& s) : n(s.size()), hs(n + 1) {
 		expand_pw(n + 1);
 		for (int i = 0; i < n; i++) {
 			hs[i + 1] = hs[i] * base + hash(s[i]);
@@ -94,13 +94,13 @@ struct rolling_hash {
 	hash get(int l, int r) const {
 		return hs[r] - hs[l] * pw[r - l];
 	}
-	static hash get_hash(const Vec& s) {
+	template <class V> static hash get_hash(const V& s) {
 		hash r = hash(0);
 		for (auto x : s) r = r * base + hash(x);
 		return r;
 	}
 	static hash unite(hash a, hash b, long long b_sz) {
-		if ((int)pw.size() < b_sz) return a * pw[b_sz] + b;
+		if ((int)pw.size() > b_sz) return a * pw[b_sz] + b;
 		return a * base.pow(b_sz) + b;
 	}
 	static int lcp(const rolling_hash& a,
@@ -115,7 +115,7 @@ struct rolling_hash {
 		return ok;
 	}
 	// a < b -> -1, a == b -> 0, a > b -> 1
-	// Vec[x] < MOD が必要
+	// 各要素は非負かつ最小の MOD 未満であること
 	static int strcmp(const rolling_hash& a,
 					  int la,
 					  int ra,
@@ -143,7 +143,7 @@ struct hash_N {
 
 	std::array<u32, N> x;
 
-	hash_N() {};
+	hash_N() : x{} {};
 	explicit hash_N(u64 a) {
 		for (int i = 0; i < N; i++) x[i] = a % mod[i];
 	}
@@ -206,7 +206,7 @@ struct hash_N {
 		std::mt19937_64 mt(
 			std::chrono::steady_clock::now().time_since_epoch().count());
 		hs r;
-		for (int i = 0; i < N; i++) r.x[i] = mt() % (mod[i] - 1) + 1;
+		for (int i = 0; i < N; i++) r.x[i] = mt() % (mod[i] - 3) + 2;
 		return r;
 	}
 };

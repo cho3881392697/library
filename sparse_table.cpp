@@ -2,22 +2,15 @@
 
 namespace cho {
 template <class S, auto op> struct sparse_table {
-	static_assert(std::is_convertible_v<decltype(op), std::function<S(S, S)>>,
-				  "op must work as S(S, S)");
-	std::vector<std::vector<S>> st;
 	int n;
+	std::vector<std::vector<S>> st;
 	sparse_table() {};
-	sparse_table(const std::vector<S>& dat) {
-		n = dat.size();
-		int lg = std::max(1, std::bit_width(1U * (n - 1)));
-		st.resize(lg);
-		st[0] = dat;
-		for (int i = 0; i < lg - 1; i++) {
-			int m = st[i].size() - (1 << i);
-			st[i + 1].resize(m);
-			for (int j = 0; j < m; j++) {
-				st[i + 1][j] = op(st[i][j], st[i][j + (1 << i)]);
-			}
+	sparse_table(const std::vector<S>& dat) : n(dat.size()), st{dat} {
+		for (int b = 1; 2 * b < n; b *= 2) {
+			int m = n - 2 * b + 1;
+			auto& v = st.emplace_back(m);
+			const auto& bf = st[st.size() - 2];
+			for (int i = 0; i < m; i++) v[i] = op(bf[i], bf[i + b]);
 		}
 	}
 	S prod(int l, int r) const {
@@ -28,14 +21,6 @@ template <class S, auto op> struct sparse_table {
 	}
 };
 
-template <class S> auto get_max_sparse_table(const std::vector<S>& v) {
-	return sparse_table<S, [](const S& a, const S& b) {
-		return a < b ? b : a;
-	}>(v);
-}
-template <class S> auto get_min_sparse_table(const std::vector<S>& v) {
-	return sparse_table<S, [](const S& a, const S& b) {
-		return a > b ? b : a;
-	}>(v);
-}
+template <class S> using max_sparse_table = sparse_table<S, std::ranges::max>;
+template <class S> using min_sparse_table = sparse_table<S, std::ranges::min>;
 }  // namespace cho

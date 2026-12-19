@@ -26,6 +26,6 @@ auto coeff_of_rational_function(FPS P, FPS Q, long long k) {
 		Q = sub(Q * Q2, 0);
 		k >>= 1;
 	}
-	return ret + P[0];
+	return ret + P[0] / Q[0];
 }
 }  // namespace cho

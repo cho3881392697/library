@@ -2,7 +2,6 @@
 #include <atcoder/convolution>
 
 namespace cho {
-
 template <typename T>
 std::vector<T> arbitrary_convolution(const std::vector<T>& a,
 									 const std::vector<T>& b) {
