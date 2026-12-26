@@ -62,7 +62,9 @@ struct linkcut_tree {
 		return vertex[v].val;
 	}
 };
+}  // namespace cho
 
+namespace cho {
 template <class TreeDP>
 struct linkcut_stt {
 	using Path = typename TreeDP::Path;
@@ -84,8 +86,13 @@ struct linkcut_stt {
 	static Branch rake(const Branch& a, const Branch& b) {
 		return {a.first, a.first->rake(a.second, b.second)};
 	}
-	using node =
-		splay_node<Segment, compress, std::nullptr_t, nullptr, nullptr, nullptr, reverse>;
+	using node = splay_node<Segment,
+							compress,
+							std::nullptr_t,
+							nullptr,
+							nullptr,
+							nullptr,
+							reverse>;
 	using rake_node = splay_node<Branch, rake>;
 	TreeDP& dp;
 	std::vector<node> vertex;

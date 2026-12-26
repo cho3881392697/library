@@ -15,9 +15,9 @@ std::vector<std::pair<T, int>> frec_count(std::vector<T> v) {
 // for (x, c) in v:
 //   ans += hash_map[x] * c
 //   hash_map[x] += c
-template <class T, class M = long long>
+template <class T, class M>
 M hash_count(std::vector<std::pair<T, M>> v) {
-	sort(v.begin(), v.end(), [&](const auto& p, const auto& q) {
+	stable_sort(v.begin(), v.end(), [&](const auto& p, const auto& q) {
 		return p.first < q.first;
 	});
 	M ans = 0, tmp = 0;

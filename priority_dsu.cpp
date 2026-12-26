@@ -1,28 +1,27 @@
 #include <bits/stdc++.h>
 
 namespace cho {
-template <class P = int>
-struct priority_dsu {
+template <class P = int> struct priority_dsu {
 	using E = std::array<int, 5>;  // u, v, y, s, pos
 	using Map = std::multimap<P, E>;
 	std::vector<int> par;
 	Map mp;
 	std::vector<typename Map::iterator> st;
 	priority_dsu(int n) : par(n, -1) {};
-
-	void apply(int i) {
+	bool apply(int i) {
 		auto& [u, v, y, s, p] = st[i]->second;
 		p = i;
 		int x = leader(u);
 		y = leader(v);
 		if (x == y) {
 			y = -1;
-			return;
+			return false;
 		}
 		if (par[x] > par[y]) std::swap(x, y);
 		s = par[y];
 		par[x] += s;
 		par[y] = x;
+		return true;
 	}
 	void undo(int i) {
 		auto& [u, v, y, s, p] = st[i]->second;
@@ -30,7 +29,6 @@ struct priority_dsu {
 		par[par[y]] -= s;
 		par[y] = s;
 	}
-
 	int leader(int x) const {
 		while (par[x] >= 0) x = par[x];
 		return x;
@@ -47,9 +45,9 @@ struct priority_dsu {
 	P top() const {
 		return mp.begin()->first;
 	}
-	void merge(int u, int v, P p) {
+	bool merge(int u, int v, P p) {
 		st.push_back(mp.emplace(p, E{u, v}));
-		apply((int)st.size() - 1);
+		return apply((int)st.size() - 1);
 	}
 	void pop() {
 		assert(!st.empty());

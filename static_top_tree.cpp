@@ -3,7 +3,7 @@
 namespace cho {
 template <class TreeDP>
 struct static_toptree {
-	std::vector<std::vector<int>>& g;
+	std::vector<std::vector<int>> g;
 	std::vector<int> par;
 	std::vector<std::array<int, 2>> ch;
 	int stt_root, n, m, next_path, next_point;
@@ -11,14 +11,19 @@ struct static_toptree {
 
 	std::vector<typename TreeDP::Path> path;
 	std::vector<typename TreeDP::Point> point;
-
-	static_toptree(std::vector<std::vector<int>>& _g, TreeDP& _dp, int root = 0)
-		: g(_g), n(g.size()), m(n), dp(_dp) {
-		// g[v] は子のリスト。部分木が最大の子を先頭に移す。
+	static_toptree(std::vector<std::vector<int>> gg, TreeDP& _dp, int root = 0)
+		: g(gg), n(g.size()), m(n), dp(_dp) {
 		std::vector<int> order{root}, sz(n, 1);
 		order.reserve(n);
-		for (int i = 0; i < n; i++)
-			for (int u : g[order[i]]) order.push_back(u);
+		for (int i = 0; i < n; i++) {
+			int v = order[i];
+			for (int u : g[v]) {
+				auto& adj = g[u];
+				auto itr = std::find(adj.begin(), adj.end(), v);
+				if (itr != adj.end()) adj.erase(itr);
+				order.push_back(u);
+			}
+		}
 		int k = 0;
 		for (int i = n - 1; i >= 0; i--) {
 			auto& c = g[order[i]];
@@ -39,7 +44,7 @@ struct static_toptree {
 	}
 	int add(int k, int l, int r = -1) {
 		ch[k] = {l, r};
-		if (l < std::ssize(par)) par[l] = k;
+		if (l < (int)par.size()) par[l] = k;
 		if (r != -1) par[r] = k;
 		inner_update(k);
 		return k;
