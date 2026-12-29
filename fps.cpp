@@ -12,7 +12,7 @@ struct FormalPowerSeries : std::vector<T> {
 
 	P pre(int deg) const {
 		assert(deg >= 0);
-		return P(this->begin(), this->begin() + std::min((int)ssize(*this), deg));
+		return P(this->begin(), this->begin() + std::min(ssize(*this), deg));
 	}
 
 	P rev(int deg = -1) const {
